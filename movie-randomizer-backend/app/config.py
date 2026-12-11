@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     )
     # Also allow Vercel preview deployments of this project.
     allowed_origin_regex: str = r"^https://filmdice-[a-z0-9-]+-cameron-b\.vercel\.app$"
+    # Shared with the frontend (Vercel) to sign/verify signed-in users' tokens.
+    # Must be the same value in both places. See app/auth.py.
+    api_token_secret: str = ""
 
     @property
     def cors_origins(self) -> list[str]:

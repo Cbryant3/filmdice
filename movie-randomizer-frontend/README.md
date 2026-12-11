@@ -28,6 +28,7 @@ NEXT_PUBLIC_API_URL=http://localhost:8000
 AUTH_SECRET=your_random_secret_here
 AUTH_GOOGLE_ID=your_google_client_id
 AUTH_GOOGLE_SECRET=your_google_client_secret
+API_TOKEN_SECRET=same_value_as_the_backend
 ```
 
 Get Google credentials at [console.cloud.google.com](https://console.cloud.google.com/apis/credentials). Add `http://localhost:3000/api/auth/callback/google` as an authorized redirect URI. `AUTH_SECRET` can be any random string (run `openssl rand -base64 32` to generate one).
