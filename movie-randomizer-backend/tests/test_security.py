@@ -45,7 +45,11 @@ def test_delete_is_limited_per_visitor(client):
     assert client.delete("/users/zz", headers={"True-Client-IP": "2.2.2.2"}).status_code == 204
 
 
-def test_fast_human_swiper_is_never_limited(client):
+def test_fast_human_swiper_is_never_limited(client, fake_tmdb):
+    # A big catalog so 40 rolls can't run out of unseen movies. With the
+    # default 60, recently shown movies piled up and a roll sometimes 404'd
+    # (about 1 run in 20), which made this test fail at random.
+    fake_tmdb.reset(count=1000)
     me = {"True-Client-IP": "3.3.3.3"}
     for _ in range(40):
         assert roll(client, "fast", **me).status_code == 200
