@@ -158,7 +158,10 @@ This detects your machine's IP, patches the frontend config, and starts both ser
 ```env
 TMDB_API_KEY=your_tmdb_api_key_here
 DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/moviedb
+API_TOKEN_SECRET=any_long_random_string
 ```
+
+`API_TOKEN_SECRET` must be the same in the backend and the frontend. It lets the API check that requests for a signed-in account really come from that signed-in user.
 
 Get a free TMDB API key at [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api).
 
@@ -187,6 +190,7 @@ NEXT_PUBLIC_API_URL=http://localhost:8000
 AUTH_SECRET=your_random_secret_here
 AUTH_GOOGLE_ID=your_google_client_id
 AUTH_GOOGLE_SECRET=your_google_client_secret
+API_TOKEN_SECRET=same_value_as_the_backend
 ```
 
 Get Google credentials at [console.cloud.google.com](https://console.cloud.google.com/apis/credentials) — add `http://localhost:3000/api/auth/callback/google` as an authorized redirect URI.

@@ -1,5 +1,5 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException, Depends
+from fastapi import FastAPI, HTTPException, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, delete, update, func
@@ -24,6 +24,7 @@ from app.schemas import (
 )
 from app.services import compute_preference_scores
 from app import metrics, ratelimit
+from app.auth import require_owner
 from pydantic import BaseModel
 import time
 
@@ -134,7 +135,7 @@ app.add_middleware(
     allow_origins=settings.cors_origins,
     allow_origin_regex=settings.allowed_origin_regex or None,
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 
@@ -276,7 +277,8 @@ async def movie_detail(movie_id: int):
 
 
 @app.post("/random-movie", response_model=RandomMovieResponse)
-async def random_movie(req: RandomMovieRequest, db: AsyncSession = Depends(get_db)):
+async def random_movie(req: RandomMovieRequest, request: Request, db: AsyncSession = Depends(get_db)):
+    require_owner(req.user_id, request)
 
     f = req.filters
     region = f.region or "US"
@@ -439,7 +441,8 @@ async def random_movie(req: RandomMovieRequest, db: AsyncSession = Depends(get_d
 
 
 @app.post("/interactions")
-async def upsert_interaction(payload: InteractionUpsert, db: AsyncSession = Depends(get_db)):
+async def upsert_interaction(payload: InteractionUpsert, request: Request, db: AsyncSession = Depends(get_db)):
+    require_owner(payload.user_id, request)
     insert_values: dict = {
         "user_id": payload.user_id,
         "tmdb_movie_id": payload.tmdb_movie_id,
@@ -464,8 +467,9 @@ async def upsert_interaction(payload: InteractionUpsert, db: AsyncSession = Depe
 
 
 @app.post("/interactions/undo")
-async def undo_interaction(payload: InteractionUndo, db: AsyncSession = Depends(get_db)):
+async def undo_interaction(payload: InteractionUndo, request: Request, db: AsyncSession = Depends(get_db)):
     """Undo the last swipe on a movie: back to 'shown but not swiped'."""
+    require_owner(payload.user_id, request)
     result = await db.execute(
         update(UserMovieInteraction)
         .where(
@@ -483,8 +487,9 @@ async def undo_interaction(payload: InteractionUndo, db: AsyncSession = Depends(
 
 
 @app.delete("/interactions/{user_id}/{movie_id}", status_code=204)
-async def delete_interaction(user_id: str, movie_id: int, db: AsyncSession = Depends(get_db)):
+async def delete_interaction(user_id: str, movie_id: int, request: Request, db: AsyncSession = Depends(get_db)):
     """Remove a movie from a user's history so it can be recommended again."""
+    require_owner(user_id, request)
     await db.execute(
         delete(UserMovieInteraction).where(
             UserMovieInteraction.user_id == user_id,
@@ -514,8 +519,9 @@ async def public_stats(db: AsyncSession = Depends(get_db)):
 
 
 @app.delete("/users/{user_id}", status_code=204)
-async def delete_user(user_id: str, db: AsyncSession = Depends(get_db)):
+async def delete_user(user_id: str, request: Request, db: AsyncSession = Depends(get_db)):
     """Permanently delete all swipe history and taste data stored for a user."""
+    require_owner(user_id, request)
     await _delete_user_data([user_id], db)
     await db.commit()
 
@@ -523,10 +529,12 @@ async def delete_user(user_id: str, db: AsyncSession = Depends(get_db)):
 @app.get("/users/{user_id}/history", response_model=List[InteractionRecord])
 async def user_history(
     user_id: str,
+    request: Request,
     status: str | None = None,
     db: AsyncSession = Depends(get_db),
 ):
     """Return all interaction records for a user, optionally filtered by status."""
+    require_owner(user_id, request)
     q = select(UserMovieInteraction).where(UserMovieInteraction.user_id == user_id)
     if status:
         q = q.where(UserMovieInteraction.status == status)
@@ -535,8 +543,9 @@ async def user_history(
 
 
 @app.get("/users/{user_id}/preferences", response_model=UserPreferencesResponse)
-async def user_preferences(user_id: str, db: AsyncSession = Depends(get_db)):
+async def user_preferences(user_id: str, request: Request, db: AsyncSession = Depends(get_db)):
     """Return scored genre and decade preferences built from swipe history."""
+    require_owner(user_id, request)
     genre_scores, decade_scores, liked_count, total_interactions = \
         await _get_preference_scores(user_id, db)
 
@@ -569,8 +578,9 @@ async def user_preferences(user_id: str, db: AsyncSession = Depends(get_db)):
 
 
 @app.post("/for-you", response_model=RandomMovieResponse)
-async def for_you(req: ForYouRequest, db: AsyncSession = Depends(get_db)):
+async def for_you(req: ForYouRequest, request: Request, db: AsyncSession = Depends(get_db)):
     """Return a preference-matched movie, ignoring the user's active filters."""
+    require_owner(req.user_id, request)
     genre_scores, decade_scores, liked_count, _ = \
         await _get_preference_scores(req.user_id, db)
 
